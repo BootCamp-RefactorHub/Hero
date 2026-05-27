@@ -1,5 +1,6 @@
 package com.c4.hero.common.config;
 
+import com.c4.hero.common.redis.RedisService;
 import com.c4.hero.domain.auth.security.AuthenticationFilter;
 import com.c4.hero.domain.auth.security.JwtUtil;
 import com.c4.hero.domain.auth.security.JwtVerificationFilter;
@@ -54,6 +55,7 @@ public class SecurityConfig {
     private final JwtUtil jwtUtil;
     private final AuthenticationConfiguration authenticationConfiguration;
     private final ObjectMapper objectMapper;
+    private final RedisService redisService; // 추가된 부분
 
     /**
      * Spring Security 필터 체인 설정
@@ -71,8 +73,8 @@ public class SecurityConfig {
         // AuthenticationManager 가져오기
         AuthenticationManager authenticationManager = authenticationConfiguration.getAuthenticationManager();
 
-        // 로그인 필터 생성
-        AuthenticationFilter authenticationFilter = new AuthenticationFilter(authenticationManager, jwtUtil, objectMapper);
+        // 로그인 필터 생성 (redisService 파라미터 추가)
+        AuthenticationFilter authenticationFilter = new AuthenticationFilter(authenticationManager, jwtUtil, objectMapper, redisService);
         authenticationFilter.setFilterProcessesUrl("/api/auth/login");
 
         http
