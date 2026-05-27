@@ -1,6 +1,10 @@
 package com.c4.hero.domain.auth.service;
 
+import com.c4.hero.domain.auth.dto.response.UserProfileResponseDTO;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.userdetails.UserDetailsService;
+
+import java.util.List;
 
 /**
  * <pre>
@@ -21,8 +25,15 @@ public interface AuthService extends UserDetailsService {
     /**
      * Refresh Token을 사용하여 새로운 Access Token을 발급
      *
+     * @param response
      * @param refreshToken Refresh Token
      * @return 새로 발급된 Access Token
      */
-    String refreshAccessToken(String refreshToken);
+    String refreshAccessToken(HttpServletResponse response, String refreshToken);
+
+    void logout(HttpServletResponse response, String refreshToken);
+
+    List<UserProfileResponseDTO> getActiveRefreshTokens();
+
+    void deleteRefreshToken(String account);
 }

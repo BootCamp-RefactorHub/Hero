@@ -1,6 +1,8 @@
 package com.c4.hero.domain.auth.controller;
 
 import com.c4.hero.common.response.CustomResponse;
+import com.c4.hero.domain.auth.dto.UserProfileCacheDTO;
+import com.c4.hero.domain.auth.dto.response.UserProfileResponseDTO;
 import com.c4.hero.domain.auth.service.AuthService;
 import com.c4.hero.domain.auth.security.JwtUtil;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,12 +17,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CookieValue;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -89,9 +88,11 @@ public class AuthController {
     })
     @PostMapping("/refresh")
     public ResponseEntity<CustomResponse<Map<String, String>>> refreshAccessToken(
+            HttpServletResponse response,
             @CookieValue(JwtUtil.REFRESH_TOKEN_COOKIE_NAME) String refreshToken) {
 
-        String newAccessToken = authService.refreshAccessToken(refreshToken);
+
+        String newAccessToken = authService.refreshAccessToken(response,refreshToken);
 
         // 새로 발급된 Access Token을 응답 본문에 담아 반환
         Map<String, String> responseBody = Map.of("accessToken", newAccessToken);
@@ -101,7 +102,7 @@ public class AuthController {
     /**
      * 로그아웃
      *
-     * @param response HttpServletResponse
+     * @param refreshToken HttpOnly 쿠키에 담긴 Refresh Token
      * @return 성공 메시지
      */
     @Operation(summary = "로그아웃", description = "Refresh Token 쿠키를 만료시켜 로그아웃 처리합니다.")
@@ -110,20 +111,32 @@ public class AuthController {
                     content = @Content(schema = @Schema(implementation = CustomResponse.class)))
     })
     @PostMapping("/logout")
-    public ResponseEntity<CustomResponse<Void>> logout(HttpServletResponse response) {
+    public ResponseEntity<CustomResponse<Void>> logout(
+            HttpServletResponse response,
+            @CookieValue(JwtUtil.REFRESH_TOKEN_COOKIE_NAME) String refreshToken
+    ) {
         // Refresh Token이 담긴 쿠키를 만료시켜 클라이언트에서 삭제하도록 함
-        response.addCookie(createExpiredCookie());
+        authService.logout(response, refreshToken);
         return ResponseEntity.ok(CustomResponse.success());
     }
 
+
     /**
-     * 만료된 쿠키를 생성하여 클라이언트의 Refresh Token 쿠키를 삭제
-     * @return 만료된 쿠키 객체
+     * 현재 redis에 refresh가 있는 회원 조회
      */
-    private Cookie createExpiredCookie() {
-        Cookie cookie = new Cookie(JwtUtil.REFRESH_TOKEN_COOKIE_NAME, null);
-        cookie.setMaxAge(0); // 쿠키 만료 시간을 0으로 설정하여 즉시 삭제
-        cookie.setPath("/");
-        return cookie;
+    @GetMapping("/redis/refresh")
+    public ResponseEntity<CustomResponse<List<UserProfileResponseDTO>>> getActiveRefreshTokens() {
+        List<UserProfileResponseDTO> result = authService.getActiveRefreshTokens();
+
+        return ResponseEntity.ok(CustomResponse.success(result));
+    }
+    /**
+     * redis에서 refresh token 삭제 -> access 토큰 만료시 로그아웃 됨
+     */
+    @DeleteMapping("/redis/refresh/{account}")
+    public ResponseEntity<CustomResponse<Void>> deleteRefreshToken(@PathVariable String account) {
+
+        authService.deleteRefreshToken(account);
+        return ResponseEntity.ok(CustomResponse.success());
     }
 }

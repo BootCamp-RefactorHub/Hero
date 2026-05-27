@@ -1,6 +1,8 @@
 package com.c4.hero.domain.auth.security;
 
+import com.c4.hero.common.redis.RedisService;
 import com.c4.hero.domain.auth.dto.RequestLoginDTO;
+import com.c4.hero.domain.auth.dto.UserProfileCacheDTO;
 import com.c4.hero.domain.auth.dto.response.LoginResponseDTO;
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
@@ -20,6 +22,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
 /**
  * <pre>
@@ -42,6 +45,9 @@ public class AuthenticationFilter extends UsernamePasswordAuthenticationFilter {
     private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
     private final ObjectMapper objectMapper;
+
+    // Redis
+    private final RedisService redisService;
 
     /**
      * 로그인 요청 시 인증을 시도하는 메소드
@@ -82,6 +88,32 @@ public class AuthenticationFilter extends UsernamePasswordAuthenticationFilter {
         // 1. Access Token, Refresh Token 생성
         String accessToken = jwtUtil.createAccessToken(authResult);
         String refreshToken = jwtUtil.createRefreshToken(authResult);
+
+        // 추가. 리프레쉬 토큰 + 부가 정보들 redis 저장
+        /**
+         * RedisKey를 아래와 같이 만든 이유:
+         *      - "카테고리: 식별자"의 형태로 저장함으로써 향후 모니터링했을 때 해당 값의 목적을 쉽게 파악 가능
+         *      - 식별자를 유저 이름을 사용함으로써 향후 회원 강제 로그아웃같은 상황에서 사용 가능
+         *      - 다른 기기에서 접속시 덮어씌어지기 때문에 단일 기기 유지 가능
+         */
+        String refreshRedisKey = "RT: " + authResult.getName();
+        redisService.setValue(refreshRedisKey, refreshToken, jwtUtil.getRefreshTokenExpirationTime(), TimeUnit.MILLISECONDS);
+
+        String userProfileKey = "UP: " + authResult.getName();
+        UserProfileCacheDTO userProfile = UserProfileCacheDTO.builder()
+                .employeeId(jwtUtil.getEmployeeId(accessToken))
+                .employeeNumber(jwtUtil.getEmployeeNumber(accessToken))
+                .employeeName(jwtUtil.getEmployeeName(accessToken))
+                .departmentId(jwtUtil.getDepartmentId(accessToken))
+                .departmentName(jwtUtil.getDepartmentName(accessToken))
+                .gradeId(jwtUtil.getGradeId(accessToken))
+                .gradeName(jwtUtil.getGradeName(accessToken))
+                .jobTitleId(jwtUtil.getJobTitleId(accessToken))
+                .jobTitleName(jwtUtil.getJobTitleName(accessToken))
+                .imagePath(jwtUtil.getImagePath(accessToken))
+                .build();
+        redisService.setValue(userProfileKey, userProfile, jwtUtil.getAccessTokenExpirationTime(), TimeUnit.MILLISECONDS);
+
         log.info("accessToken: {}", accessToken);
         // 2. Access Token은 헤더에, Refresh Token은 HttpOnly 쿠키에 추가
         response.addHeader(JwtUtil.AUTHORIZATION_HEADER, JwtUtil.BEARER_PREFIX + accessToken);
